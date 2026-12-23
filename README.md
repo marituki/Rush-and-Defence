@@ -1,4 +1,4 @@
-# M-COM争奪戦
+# Rush and Defence
 
 マップに奇数個ある M-COM を2チームで奪い合い、**過半数を先に破壊したチームが勝つ**、BF6 Portal 用の非公式ゲームモードです。ルールは機能ごとのファイルに分けてあり、Portal 用の `script.ts` と `strings.json` にまとめて使います。
 
