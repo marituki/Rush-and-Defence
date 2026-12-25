@@ -263,15 +263,25 @@ function hideHoldProgress(playerId: number): void {
 
 type McomEvent = "armed" | "defused" | "destroyed";
 
-/** M-COM の出来事を、公式の通知と音声で両チームへ知らせます。actor は行動したチームです。 */
-function notifyMcom(mcom: mod.MCOM, event: McomEvent, actor: TeamNumber): void {
+/** 公式の M-COM の HUD を出しているか。自作の並びと重なるときは隠します。 */
+function isOfficialMcomHudShown(): boolean {
+  return MCOM_SHOW_OFFICIAL_HUD || !CUSTOM_MCOM;
+}
+
+/**
+ * M-COM の出来事を、公式の通知と音声で両チームへ知らせます。
+ * index は A・B・C… の並びでの位置（0 = A）、actor は行動したチームです。
+ */
+function notifyMcom(mcom: mod.MCOM, index: number, event: McomEvent, actor: TeamNumber): void {
   if (actor === 0) return;
   for (const team of [1, 2] as TeamNumber[]) {
     const friendly = team === actor;
     const text = mod.Message(mod.stringkeys[event + (friendly ? "_friendly" : "_enemy")]);
     try {
       const data = mod.CreateGameEventNotificationData();
-      mod.SetObjectiveForGameEventNotificationData(data, mcom);
+      // 公式の HUD を隠すと M-COM のアイコンが黒い四角になるため、別のアイコンを指定します。
+      if (isOfficialMcomHudShown()) mod.SetObjectiveForGameEventNotificationData(data, mcom);
+      else mod.SetIconForGameEventNotificationData(data, getMcomEventIcon(event));
       mod.SetMessageForGameEventNotificationData(data, text);
       mod.SetColorForGameEventNotificationData(data,
         friendly ? mod.GameEventNotificationColors.Friendly : mod.GameEventNotificationColors.Enemy);
@@ -281,11 +291,26 @@ function notifyMcom(mcom: mod.MCOM, event: McomEvent, actor: TeamNumber): void {
       log("ERROR in notifyMcom: " + error);
       mod.DisplayNotificationMessage(text, mod.GetTeam(team));
     }
-    attempt("announce", () => announceMcom(event, friendly, team));
+    attempt("announce", () => announceMcom(index, event, friendly, team));
   }
 }
 
-function announceMcom(event: McomEvent, friendly: boolean, team: TeamNumber): void {
+function getMcomEventIcon(event: McomEvent): mod.WorldIconImages {
+  if (event === "armed") return mod.WorldIconImages.BombArmed;
+  if (event === "defused") return mod.WorldIconImages.Diffuse;
+  return mod.WorldIconImages.Explosion;
+}
+
+/** 音声で読み上げる拠点名（A～I）。画面上部の並びと同じ順です。 */
+function getVoiceFlag(index: number): mod.VoiceOverFlags | undefined {
+  const flags = mod.VoiceOverFlags;
+  return [flags.Alpha, flags.Bravo, flags.Charlie, flags.Delta, flags.Echo,
+    flags.Foxtrot, flags.Golf, flags.Hotel, flags.India][index];
+}
+
+function announceMcom(index: number, event: McomEvent, friendly: boolean, team: TeamNumber): void {
+  const flag = getVoiceFlag(index);
+  if (flag === undefined) return;
   let announcer = announcers.get(team);
   if (announcer === undefined) {
     const zero = mod.CreateVector(0, 0, 0);
@@ -298,7 +323,7 @@ function announceMcom(event: McomEvent, friendly: boolean, team: TeamNumber): vo
     defused: friendly ? voices.MComDefuseFriendly : voices.MComDefuseEnemy,
     destroyed: friendly ? voices.MComDestroyedFriendly : voices.MComDestroyedEnemy
   }[event];
-  mod.PlayVO(announcer, voice, mod.VoiceOverFlags.Alpha, mod.GetTeam(team));
+  mod.PlayVO(announcer, voice, flag, mod.GetTeam(team));
 }
 
 /** 味方と敵で違う文章を通知します。 */

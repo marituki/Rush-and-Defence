@@ -59,11 +59,11 @@ const MCOM_BOTS_CAN_ARM: boolean = true;
 const MCOM_SHOW_OFFICIAL_HUD: boolean = false;
 
 /**
- * 画面上部の A・B・C… を、ObjId の大きい順に付けるか。false なら小さい順です。
+ * 画面上部の A・B・C… と音声の拠点名を、ObjId の大きい順に付けるか。false なら小さい順です。
  * 地図の記号は、Godot の Sector の MCOMs に登録した順に付きます。
  * 地図と逆になっていたら、ここを切り替えてください。
  */
-const MCOM_LETTERS_REVERSED: boolean = true;
+const MCOM_LETTERS_REVERSED: boolean = false;
 
 /** M-COM からこの距離（m）以内のプレイヤーを「起爆した人」の候補にします。 */
 const MCOM_ARM_RADIUS = 5;

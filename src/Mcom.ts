@@ -45,7 +45,7 @@ function setupMcoms(): void {
     // 自作の仕組みを使うときは「爆弾が必要」にして、標準の起爆操作を使えなくします。
     mod.SetMCOMArmType(mcom, CUSTOM_MCOM ? mod.MCOMArmType.Bomb : mod.MCOMArmType.Default);
     // M-COM 自体は有効のまま、公式の HUD の表示だけを切り替えます。
-    mod.SetObjectiveUIEnabled(mcom, MCOM_SHOW_OFFICIAL_HUD || !CUSTOM_MCOM);
+    mod.SetObjectiveUIEnabled(mcom, isOfficialMcomHudShown());
     mod.SetMCOMOwner(mcom, mod.GetTeam(0));
     if (MCOM_FUSE_SECONDS > 0) mod.SetMCOMFuseTime(mcom, MCOM_FUSE_SECONDS);
     mcomRecords.push({
@@ -57,7 +57,7 @@ function setupMcoms(): void {
       lastTouch: { team: 0, time: -999 }
     });
   }
-  // この並び順が、そのまま画面上部の A・B・C… になります。
+  // この並び順が、そのまま画面上部の A・B・C… と、音声の拠点名になります。
   mcomRecords.sort((a, b) => (MCOM_LETTERS_REVERSED ? b.id - a.id : a.id - b.id));
   checkMcomPlacement();
 }
@@ -171,7 +171,7 @@ function findArmingTeam(record: McomRecord): TeamNumber {
 function applyMcomArmed(record: McomRecord, team: TeamNumber): void {
   record.armedBy = team;
   log("armed id=" + record.id + " team=" + team);
-  notifyMcom(record.mcom, "armed", team);
+  notifyMcom(record.mcom, mcomRecords.indexOf(record), "armed", team);
 }
 
 /** team は解除したチームです。 */
@@ -180,7 +180,7 @@ function applyMcomDefused(record: McomRecord, team: TeamNumber): void {
   record.armedBy = 0;
   // 解除した人の操作を、次の起爆と取り違えないように消しておきます。
   record.lastTouch = { team: 0, time: -999 };
-  notifyMcom(record.mcom, "defused", team);
+  notifyMcom(record.mcom, mcomRecords.indexOf(record), "defused", team);
 }
 
 /** 起爆していたチームが破壊したと数えます。 */
@@ -189,7 +189,7 @@ function applyMcomDestroyed(record: McomRecord): void {
   destroyedCount[record.armedBy] += 1;
   log("destroyed id=" + record.id + " team=" + record.armedBy);
   if (record.armedBy === 0) log("ERROR: could not detect which team destroyed the MCOM");
-  notifyMcom(record.mcom, "destroyed", record.armedBy);
+  notifyMcom(record.mcom, mcomRecords.indexOf(record), "destroyed", record.armedBy);
 }
 
 // ---- 標準の M-COM のイベントから呼ばれる処理（CUSTOM_MCOM が false のとき） ----

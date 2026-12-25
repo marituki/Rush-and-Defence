@@ -59,11 +59,11 @@ const MCOM_BOTS_CAN_ARM: boolean = true;
 const MCOM_SHOW_OFFICIAL_HUD: boolean = false;
 
 /**
- * 画面上部の A・B・C… を、ObjId の大きい順に付けるか。false なら小さい順です。
+ * 画面上部の A・B・C… と音声の拠点名を、ObjId の大きい順に付けるか。false なら小さい順です。
  * 地図の記号は、Godot の Sector の MCOMs に登録した順に付きます。
  * 地図と逆になっていたら、ここを切り替えてください。
  */
-const MCOM_LETTERS_REVERSED: boolean = true;
+const MCOM_LETTERS_REVERSED: boolean = false;
 
 /** M-COM からこの距離（m）以内のプレイヤーを「起爆した人」の候補にします。 */
 const MCOM_ARM_RADIUS = 5;
@@ -442,15 +442,25 @@ function hideHoldProgress(playerId: number): void {
 
 type McomEvent = "armed" | "defused" | "destroyed";
 
-/** M-COM の出来事を、公式の通知と音声で両チームへ知らせます。actor は行動したチームです。 */
-function notifyMcom(mcom: mod.MCOM, event: McomEvent, actor: TeamNumber): void {
+/** 公式の M-COM の HUD を出しているか。自作の並びと重なるときは隠します。 */
+function isOfficialMcomHudShown(): boolean {
+  return MCOM_SHOW_OFFICIAL_HUD || !CUSTOM_MCOM;
+}
+
+/**
+ * M-COM の出来事を、公式の通知と音声で両チームへ知らせます。
+ * index は A・B・C… の並びでの位置（0 = A）、actor は行動したチームです。
+ */
+function notifyMcom(mcom: mod.MCOM, index: number, event: McomEvent, actor: TeamNumber): void {
   if (actor === 0) return;
   for (const team of [1, 2] as TeamNumber[]) {
     const friendly = team === actor;
     const text = mod.Message(mod.stringkeys[event + (friendly ? "_friendly" : "_enemy")]);
     try {
       const data = mod.CreateGameEventNotificationData();
-      mod.SetObjectiveForGameEventNotificationData(data, mcom);
+      // 公式の HUD を隠すと M-COM のアイコンが黒い四角になるため、別のアイコンを指定します。
+      if (isOfficialMcomHudShown()) mod.SetObjectiveForGameEventNotificationData(data, mcom);
+      else mod.SetIconForGameEventNotificationData(data, getMcomEventIcon(event));
       mod.SetMessageForGameEventNotificationData(data, text);
       mod.SetColorForGameEventNotificationData(data,
         friendly ? mod.GameEventNotificationColors.Friendly : mod.GameEventNotificationColors.Enemy);
@@ -460,11 +470,26 @@ function notifyMcom(mcom: mod.MCOM, event: McomEvent, actor: TeamNumber): void {
       log("ERROR in notifyMcom: " + error);
       mod.DisplayNotificationMessage(text, mod.GetTeam(team));
     }
-    attempt("announce", () => announceMcom(event, friendly, team));
+    attempt("announce", () => announceMcom(index, event, friendly, team));
   }
 }
 
-function announceMcom(event: McomEvent, friendly: boolean, team: TeamNumber): void {
+function getMcomEventIcon(event: McomEvent): mod.WorldIconImages {
+  if (event === "armed") return mod.WorldIconImages.BombArmed;
+  if (event === "defused") return mod.WorldIconImages.Diffuse;
+  return mod.WorldIconImages.Explosion;
+}
+
+/** 音声で読み上げる拠点名（A～I）。画面上部の並びと同じ順です。 */
+function getVoiceFlag(index: number): mod.VoiceOverFlags | undefined {
+  const flags = mod.VoiceOverFlags;
+  return [flags.Alpha, flags.Bravo, flags.Charlie, flags.Delta, flags.Echo,
+    flags.Foxtrot, flags.Golf, flags.Hotel, flags.India][index];
+}
+
+function announceMcom(index: number, event: McomEvent, friendly: boolean, team: TeamNumber): void {
+  const flag = getVoiceFlag(index);
+  if (flag === undefined) return;
   let announcer = announcers.get(team);
   if (announcer === undefined) {
     const zero = mod.CreateVector(0, 0, 0);
@@ -477,7 +502,7 @@ function announceMcom(event: McomEvent, friendly: boolean, team: TeamNumber): vo
     defused: friendly ? voices.MComDefuseFriendly : voices.MComDefuseEnemy,
     destroyed: friendly ? voices.MComDestroyedFriendly : voices.MComDestroyedEnemy
   }[event];
-  mod.PlayVO(announcer, voice, mod.VoiceOverFlags.Alpha, mod.GetTeam(team));
+  mod.PlayVO(announcer, voice, flag, mod.GetTeam(team));
 }
 
 /** 味方と敵で違う文章を通知します。 */
@@ -600,7 +625,7 @@ function setupMcoms(): void {
     // 自作の仕組みを使うときは「爆弾が必要」にして、標準の起爆操作を使えなくします。
     mod.SetMCOMArmType(mcom, CUSTOM_MCOM ? mod.MCOMArmType.Bomb : mod.MCOMArmType.Default);
     // M-COM 自体は有効のまま、公式の HUD の表示だけを切り替えます。
-    mod.SetObjectiveUIEnabled(mcom, MCOM_SHOW_OFFICIAL_HUD || !CUSTOM_MCOM);
+    mod.SetObjectiveUIEnabled(mcom, isOfficialMcomHudShown());
     mod.SetMCOMOwner(mcom, mod.GetTeam(0));
     if (MCOM_FUSE_SECONDS > 0) mod.SetMCOMFuseTime(mcom, MCOM_FUSE_SECONDS);
     mcomRecords.push({
@@ -612,7 +637,7 @@ function setupMcoms(): void {
       lastTouch: { team: 0, time: -999 }
     });
   }
-  // この並び順が、そのまま画面上部の A・B・C… になります。
+  // この並び順が、そのまま画面上部の A・B・C… と、音声の拠点名になります。
   mcomRecords.sort((a, b) => (MCOM_LETTERS_REVERSED ? b.id - a.id : a.id - b.id));
   checkMcomPlacement();
 }
@@ -726,7 +751,7 @@ function findArmingTeam(record: McomRecord): TeamNumber {
 function applyMcomArmed(record: McomRecord, team: TeamNumber): void {
   record.armedBy = team;
   log("armed id=" + record.id + " team=" + team);
-  notifyMcom(record.mcom, "armed", team);
+  notifyMcom(record.mcom, mcomRecords.indexOf(record), "armed", team);
 }
 
 /** team は解除したチームです。 */
@@ -735,7 +760,7 @@ function applyMcomDefused(record: McomRecord, team: TeamNumber): void {
   record.armedBy = 0;
   // 解除した人の操作を、次の起爆と取り違えないように消しておきます。
   record.lastTouch = { team: 0, time: -999 };
-  notifyMcom(record.mcom, "defused", team);
+  notifyMcom(record.mcom, mcomRecords.indexOf(record), "defused", team);
 }
 
 /** 起爆していたチームが破壊したと数えます。 */
@@ -744,7 +769,7 @@ function applyMcomDestroyed(record: McomRecord): void {
   destroyedCount[record.armedBy] += 1;
   log("destroyed id=" + record.id + " team=" + record.armedBy);
   if (record.armedBy === 0) log("ERROR: could not detect which team destroyed the MCOM");
-  notifyMcom(record.mcom, "destroyed", record.armedBy);
+  notifyMcom(record.mcom, mcomRecords.indexOf(record), "destroyed", record.armedBy);
 }
 
 // ---- 標準の M-COM のイベントから呼ばれる処理（CUSTOM_MCOM が false のとき） ----
