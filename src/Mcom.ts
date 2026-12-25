@@ -57,6 +57,8 @@ function setupMcoms(): void {
       lastTouch: { team: 0, time: -999 }
     });
   }
+  // この並び順が、そのまま画面上部の A・B・C… になります。
+  mcomRecords.sort((a, b) => (MCOM_LETTERS_REVERSED ? b.id - a.id : a.id - b.id));
   checkMcomPlacement();
 }
 

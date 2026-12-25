@@ -178,8 +178,12 @@ function tickOperator(site: HoldSite, step: number): void {
   }
 
   cancelOperator(site);
-  if (operator.action === "arm") completeArm(site, operator.team);
-  else completeDefuse(site, operator.team);
+  if (operator.action === "arm") {
+    completeArm(site, operator.team);
+    addPlayerStats(operator.player, { arms: 1 });
+  } else {
+    completeDefuse(site, operator.team);
+  }
 }
 
 /**

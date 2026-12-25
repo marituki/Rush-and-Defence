@@ -29,6 +29,7 @@ async function startMatch(): Promise<void> {
     createHud();
     setupMcoms();
     setupMcomHold();
+    attempt("setup scoreboard", setupScoreboard);
     resetSuddenDeath();
     updateScore();
     if (SHUFFLE_ENABLED) await runTeamShuffle();
@@ -61,6 +62,7 @@ function updateScore(): void {
   mod.SetGameModeScore(mod.GetTeam(1), team1);
   mod.SetGameModeScore(mod.GetTeam(2), team2);
   showMcomScore(team1, team2, getMajority());
+  attempt("update scoreboard", updateScoreboardHeader);
 }
 
 /** M-COM が破壊されるたびに、決着したかを調べます。 */

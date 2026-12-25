@@ -51,10 +51,11 @@ export function OnMCOMDestroyed(eventMCOM: mod.MCOM): void {
   judgeAfterDestroyed();
 }
 
-// ---- プレイヤー（サドンデス中のみ。BOT でも同じイベントが来ます） ----
+// ---- プレイヤー（BOT でも同じイベントが来ます） ----
 
 export function OnPlayerDeployed(eventPlayer: mod.Player): void {
   if (phase === "suddenDeath") handleSuddenDeathDeployed(eventPlayer);
+  showPlayerStats(eventPlayer);
 }
 
 export function OnMandown(eventPlayer: mod.Player, _eventOtherPlayer: mod.Player): void {
@@ -67,7 +68,21 @@ export function OnPlayerDied(
   _eventDeathType: mod.DeathType,
   _eventWeaponUnlock: mod.WeaponUnlock
 ): void {
+  addPlayerStats(eventPlayer, { deaths: 1 });
   if (phase === "suddenDeath") handleSuddenDeathDown(eventPlayer);
+}
+
+export function OnPlayerEarnedKill(
+  eventPlayer: mod.Player,
+  eventOtherPlayer: mod.Player,
+  _eventDeathType: mod.DeathType,
+  _eventWeaponUnlock: mod.WeaponUnlock
+): void {
+  recordKill(eventPlayer, eventOtherPlayer);
+}
+
+export function OnPlayerEarnedKillAssist(eventPlayer: mod.Player, eventOtherPlayer: mod.Player): void {
+  recordAssist(eventPlayer, eventOtherPlayer);
 }
 
 export function OnPlayerUndeploy(eventPlayer: mod.Player): void {
@@ -80,8 +95,10 @@ export function OnRevived(eventPlayer: mod.Player, _eventOtherPlayer: mod.Player
 
 export function OnPlayerJoinGame(eventPlayer: mod.Player): void {
   if (phase === "suddenDeath") handleSuddenDeathJoined(eventPlayer);
+  void showJoinedPlayer(eventPlayer);
 }
 
 export function OnPlayerLeaveGame(eventNumber: number): void {
   if (phase === "suddenDeath") handleSuddenDeathLeft(eventNumber);
+  forgetPlayerStats(eventNumber);
 }

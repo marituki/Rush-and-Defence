@@ -58,6 +58,13 @@ const MCOM_BOTS_CAN_ARM: boolean = true;
  */
 const MCOM_SHOW_OFFICIAL_HUD: boolean = false;
 
+/**
+ * 画面上部の A・B・C… を、ObjId の大きい順に付けるか。false なら小さい順です。
+ * 地図の記号は、Godot の Sector の MCOMs に登録した順に付きます。
+ * 地図と逆になっていたら、ここを切り替えてください。
+ */
+const MCOM_LETTERS_REVERSED: boolean = true;
+
 /** M-COM からこの距離（m）以内のプレイヤーを「起爆した人」の候補にします。 */
 const MCOM_ARM_RADIUS = 5;
 
@@ -605,6 +612,8 @@ function setupMcoms(): void {
       lastTouch: { team: 0, time: -999 }
     });
   }
+  // この並び順が、そのまま画面上部の A・B・C… になります。
+  mcomRecords.sort((a, b) => (MCOM_LETTERS_REVERSED ? b.id - a.id : a.id - b.id));
   checkMcomPlacement();
 }
 
@@ -760,6 +769,105 @@ function handleMcomDestroyed(mcom: mod.MCOM): void {
   const record = findMcom(mcom);
   if (!record || record.destroyed) return;
   applyMcomDestroyed(record);
+}
+;
+// ============================================================
+// Scoreboard.ts : スコアボード（試合中に開く成績表）
+//
+// 公式の2チーム用の表に、次の4列を出します。名前はゲームが自動で出します。
+//   K（キル） / D（デス） / A（アシスト） / 設置数（M-COM に設置した回数）
+// 列の名前は strings.json にあります。
+// ============================================================
+
+type PlayerStats = { kills: number; deaths: number; assists: number; arms: number };
+
+/** 途中参加の人は、入った直後だと表示を受け付けないことがあるため、少し待ちます（秒）。 */
+const SCOREBOARD_JOIN_WAIT = 1;
+
+/** プレイヤーの番号（ObjId）ごとの成績。 */
+const playerStats = new Map<number, PlayerStats>();
+
+/** 表の形を決め、全員の成績を 0 にします。setupMcoms の後に呼びます。 */
+function setupScoreboard(): void {
+  playerStats.clear();
+  mod.SetScoreboardType(mod.ScoreboardType.CustomTwoTeams);
+  mod.SetScoreboardColumnNames(
+    mod.Message(mod.stringkeys.board_kills),
+    mod.Message(mod.stringkeys.board_deaths),
+    mod.Message(mod.stringkeys.board_assists),
+    mod.Message(mod.stringkeys.board_arms)
+  );
+  mod.SetScoreboardColumnWidths(0.5, 0.5, 0.5, 0.7);
+  // キルの多い順に並べます。列の番号は 0 から数えます（0 = K）。
+  mod.SetScoreboardSorting(0, false);
+  updateScoreboardHeader();
+  getAllPlayers().forEach(showPlayerStats);
+}
+
+/** 表の上に、チームごとの M-COM の破壊数を出します。 */
+function updateScoreboardHeader(): void {
+  mod.SetScoreboardHeader(
+    mod.Message(mod.stringkeys.board_team, 1, getDestroyedCount(1)),
+    mod.Message(mod.stringkeys.board_team, 2, getDestroyedCount(2))
+  );
+}
+
+function getPlayerStats(player: mod.Player): PlayerStats {
+  const id = mod.GetObjId(player);
+  let stats = playerStats.get(id);
+  if (!stats) {
+    stats = { kills: 0, deaths: 0, assists: 0, arms: 0 };
+    playerStats.set(id, stats);
+  }
+  return stats;
+}
+
+function showPlayerStats(player: mod.Player): void {
+  attempt("show scoreboard", () => {
+    if (!mod.IsPlayerValid(player)) return;
+    const { kills, deaths, assists, arms } = getPlayerStats(player);
+    mod.SetScoreboardPlayerValues(player, kills, deaths, assists, arms);
+  });
+}
+
+/** 成績を足して、表に反映します。試合中（サドンデスを含む）だけ数えます。 */
+function addPlayerStats(player: mod.Player, gain: Partial<PlayerStats>): void {
+  if (!isMcomPhase()) return;
+  attempt("add stats", () => {
+    if (!mod.IsPlayerValid(player)) return;
+    const stats = getPlayerStats(player);
+    stats.kills += gain.kills ?? 0;
+    stats.deaths += gain.deaths ?? 0;
+    stats.assists += gain.assists ?? 0;
+    stats.arms += gain.arms ?? 0;
+    showPlayerStats(player);
+  });
+}
+
+// ---- ゲームからの通知 ----
+
+/** 敵を倒したとき。自滅と味方撃ちは数えません。 */
+function recordKill(player: mod.Player, victim: mod.Player): void {
+  if (areEnemies(player, victim)) addPlayerStats(player, { kills: 1 });
+}
+
+function recordAssist(player: mod.Player, victim: mod.Player): void {
+  if (areEnemies(player, victim)) addPlayerStats(player, { assists: 1 });
+}
+
+function areEnemies(player: mod.Player, other: mod.Player): boolean {
+  return mod.IsPlayerValid(player) && mod.IsPlayerValid(other) && getTeamNumber(player) !== getTeamNumber(other);
+}
+
+/** 途中参加の人の行を作ります。 */
+async function showJoinedPlayer(player: mod.Player): Promise<void> {
+  await mod.Wait(SCOREBOARD_JOIN_WAIT);
+  showPlayerStats(player);
+}
+
+/** 番号は次に入った人が使うことがあるため、抜けた人の成績は消します。 */
+function forgetPlayerStats(id: number): void {
+  playerStats.delete(id);
 }
 ;
 // ============================================================
@@ -942,8 +1050,12 @@ function tickOperator(site: HoldSite, step: number): void {
   }
 
   cancelOperator(site);
-  if (operator.action === "arm") completeArm(site, operator.team);
-  else completeDefuse(site, operator.team);
+  if (operator.action === "arm") {
+    completeArm(site, operator.team);
+    addPlayerStats(operator.player, { arms: 1 });
+  } else {
+    completeDefuse(site, operator.team);
+  }
 }
 
 /**
@@ -1198,6 +1310,7 @@ async function startMatch(): Promise<void> {
     createHud();
     setupMcoms();
     setupMcomHold();
+    attempt("setup scoreboard", setupScoreboard);
     resetSuddenDeath();
     updateScore();
     if (SHUFFLE_ENABLED) await runTeamShuffle();
@@ -1230,6 +1343,7 @@ function updateScore(): void {
   mod.SetGameModeScore(mod.GetTeam(1), team1);
   mod.SetGameModeScore(mod.GetTeam(2), team2);
   showMcomScore(team1, team2, getMajority());
+  attempt("update scoreboard", updateScoreboardHeader);
 }
 
 /** M-COM が破壊されるたびに、決着したかを調べます。 */
@@ -1368,10 +1482,11 @@ export function OnMCOMDestroyed(eventMCOM: mod.MCOM): void {
   judgeAfterDestroyed();
 }
 
-// ---- プレイヤー（サドンデス中のみ。BOT でも同じイベントが来ます） ----
+// ---- プレイヤー（BOT でも同じイベントが来ます） ----
 
 export function OnPlayerDeployed(eventPlayer: mod.Player): void {
   if (phase === "suddenDeath") handleSuddenDeathDeployed(eventPlayer);
+  showPlayerStats(eventPlayer);
 }
 
 export function OnMandown(eventPlayer: mod.Player, _eventOtherPlayer: mod.Player): void {
@@ -1384,7 +1499,21 @@ export function OnPlayerDied(
   _eventDeathType: mod.DeathType,
   _eventWeaponUnlock: mod.WeaponUnlock
 ): void {
+  addPlayerStats(eventPlayer, { deaths: 1 });
   if (phase === "suddenDeath") handleSuddenDeathDown(eventPlayer);
+}
+
+export function OnPlayerEarnedKill(
+  eventPlayer: mod.Player,
+  eventOtherPlayer: mod.Player,
+  _eventDeathType: mod.DeathType,
+  _eventWeaponUnlock: mod.WeaponUnlock
+): void {
+  recordKill(eventPlayer, eventOtherPlayer);
+}
+
+export function OnPlayerEarnedKillAssist(eventPlayer: mod.Player, eventOtherPlayer: mod.Player): void {
+  recordAssist(eventPlayer, eventOtherPlayer);
 }
 
 export function OnPlayerUndeploy(eventPlayer: mod.Player): void {
@@ -1397,9 +1526,11 @@ export function OnRevived(eventPlayer: mod.Player, _eventOtherPlayer: mod.Player
 
 export function OnPlayerJoinGame(eventPlayer: mod.Player): void {
   if (phase === "suddenDeath") handleSuddenDeathJoined(eventPlayer);
+  void showJoinedPlayer(eventPlayer);
 }
 
 export function OnPlayerLeaveGame(eventNumber: number): void {
   if (phase === "suddenDeath") handleSuddenDeathLeft(eventNumber);
+  forgetPlayerStats(eventNumber);
 }
 ;

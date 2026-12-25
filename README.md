@@ -26,6 +26,7 @@
 - 設置から180秒で爆発し、設置したチームの得点になります。相手チームは爆発前に解除できます。
 - 30分で決着しなければ、破壊数の多いチームの勝ちです。同数ならサドンデスに入ります。
 - 試合開始時に、人間のプレイヤーを2チームへシャッフルします。
+- スコアボードには、名前・キル・デス・アシスト・設置数が出ます。
 
 ### サドンデス
 
@@ -40,7 +41,7 @@
 | 置くもの | 設定 |
 |---|---|
 | `MCOM` を奇数個 | `ObjId` は全て別の番号。`StartingOwnerTeamID` は `TeamNeutral` |
-| `Sector` を1個 | `SectorArea` に範囲、`MCOMs` に全ての M-COM を `ObjId` の小さい順で登録 |
+| `Sector` を1個 | `SectorArea` に範囲、`MCOMs` に全ての M-COM を `ObjId` の大きい順で登録 |
 | `HQ_PlayerSpawner` を2個 | チーム1用とチーム2用 |
 
 ## 改造する
@@ -53,7 +54,7 @@
 > [!IMPORTANT]
 > **ファイルは、次の順番で結合してください。**
 >
-> `Config.ts` → `State.ts` → `Hud.ts` → `Shuffle.ts` → `Mcom.ts` → `McomHold.ts` → `SuddenDeath.ts` → `Match.ts` → `Main.ts`
+> `Config.ts` → `State.ts` → `Hud.ts` → `Shuffle.ts` → `Mcom.ts` → `Scoreboard.ts` → `McomHold.ts` → `SuddenDeath.ts` → `Match.ts` → `Main.ts`
 
 | 目的 | 場所・操作 |
 |---|---|
@@ -63,6 +64,7 @@
 | 長押しの設置・解除・爆発 | [src/McomHold.ts](src/McomHold.ts) |
 | 破壊数と、破壊したチームの判定 | [src/Mcom.ts](src/Mcom.ts) |
 | 試合の流れと勝敗 | [src/Match.ts](src/Match.ts) |
+| スコアボードと個人の成績 | [src/Scoreboard.ts](src/Scoreboard.ts) |
 | サドンデス中の生存者 | [src/SuddenDeath.ts](src/SuddenDeath.ts) |
 | チームシャッフル | [src/Shuffle.ts](src/Shuffle.ts) |
 | ゲームからの通知の受付 | [src/Main.ts](src/Main.ts) |
@@ -75,6 +77,7 @@
 | `MCOM_ARM_SECONDS` | 設置に必要な長押しの秒数 | 3 |
 | `MCOM_DEFUSE_SECONDS` | 解除に必要な長押しの秒数 | 3 |
 | `MCOM_REQUIRE_HOLD` | `false` にすると、1回押して近くにいれば進む | `true` |
+| `MCOM_LETTERS_REVERSED` | 画面上部の A・B・C… が地図と逆のときに切り替える（`true` は `ObjId` の大きい順） | `true` |
 | `SHUFFLE_ENABLED` | 開始時のチームシャッフル | `true` |
 
 ## 既知の制約
@@ -84,11 +87,11 @@
 
 ## English guide
 
-An unofficial BF6 Portal game mode. Two teams fight over an odd number of neutral M-COMs, and the first team to destroy the majority wins.
+Rush and Defence is an unofficial BF6 Portal game mode. Two teams fight over an odd number of neutral M-COMs, and the first team to destroy the majority wins.
 
 1. Import [script.ts](dist/default/script.ts) and [strings.json](dist/default/strings.json) into the matching Portal fields. Always use them as a pair.
 2. Set the match time to **40 minutes**: 30 minutes of regular play plus up to 10 minutes of sudden death.
-3. Prepare your own map with an odd number of `MCOM` objects (unique `ObjId`, `TeamNeutral`), one `Sector` listing all of them, and two `HQ_PlayerSpawner` objects. No map data is included.
+3. Prepare your own map with an odd number of `MCOM` objects (unique `ObjId`, `TeamNeutral`), one `Sector` listing all of them in descending `ObjId` order, and two `HQ_PlayerSpawner` objects. No map data is included.
 
 Hold the interact button for 3 seconds to arm or defuse. An armed M-COM explodes after 180 seconds. If the destroyed counts are tied after 30 minutes, sudden death begins with no respawns.
 
