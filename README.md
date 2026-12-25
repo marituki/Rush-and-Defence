@@ -2,7 +2,7 @@
 
 マップに奇数個ある M-COM を2チームで奪い合い、**過半数を先に破壊したチームが勝つ**、BF6 Portal 用の非公式ゲームモードです。ルールは機能ごとのファイルに分けてあり、Portal 用の `script.ts` と `strings.json` にまとめて使います。
 
-[English guide](#english-guide)
+**[更新履歴](CHANGELOG.md)** · [English guide](#english-guide)
 
 > [!NOTE]
 > 開発中です。おかしな動作を見つけたら、Issues で教えてください。
@@ -41,7 +41,7 @@
 | 置くもの | 設定 |
 |---|---|
 | `MCOM` を奇数個 | `ObjId` は全て別の番号。`StartingOwnerTeamID` は `TeamNeutral` |
-| `Sector` を1個 | `SectorArea` に範囲、`MCOMs` に全ての M-COM を `ObjId` の小さい順で登録 |
+| `Sector` を1個 | `SectorArea` に範囲、`MCOMs` に全ての M-COM を `ObjId` の大きい順で登録 |
 | `HQ_PlayerSpawner` を2個 | チーム1用とチーム2用 |
 
 ## 改造する
@@ -77,7 +77,7 @@
 | `MCOM_ARM_SECONDS` | 設置に必要な長押しの秒数 | 3 |
 | `MCOM_DEFUSE_SECONDS` | 解除に必要な長押しの秒数 | 3 |
 | `MCOM_REQUIRE_HOLD` | `false` にすると、1回押して近くにいれば進む | `true` |
-| `MCOM_LETTERS_REVERSED` | 画面上部の A・B・C… が地図と逆のときに切り替える（`true` は `ObjId` の大きい順） | `false` |
+| `MCOM_LETTERS_REVERSED` | 画面上部の A・B・C… が地図と逆のときに切り替える（`true` は `ObjId` の大きい順） | `true` |
 | `SHUFFLE_ENABLED` | 開始時のチームシャッフル | `true` |
 
 ## 既知の制約
@@ -91,7 +91,7 @@ Rush and Defence is an unofficial BF6 Portal game mode. Two teams fight over an 
 
 1. Import [script.ts](dist/default/script.ts) and [strings.json](dist/default/strings.json) into the matching Portal fields. Always use them as a pair.
 2. Set the match time to **40 minutes**: 30 minutes of regular play plus up to 10 minutes of sudden death.
-3. Prepare your own map with an odd number of `MCOM` objects (unique `ObjId`, `TeamNeutral`), one `Sector` listing all of them in ascending `ObjId` order, and two `HQ_PlayerSpawner` objects. No map data is included.
+3. Prepare your own map with an odd number of `MCOM` objects (unique `ObjId`, `TeamNeutral`), one `Sector` listing all of them in descending `ObjId` order, and two `HQ_PlayerSpawner` objects. No map data is included.
 
 Hold the interact button for 3 seconds to arm or defuse. An armed M-COM explodes after 180 seconds. If the destroyed counts are tied after 30 minutes, sudden death begins with no respawns.
 

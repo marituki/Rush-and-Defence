@@ -49,8 +49,6 @@ const HUD_LOW_TIME_SECONDS = 60;
 let shownSuddenDeathSecond = -1;
 /** 並びに最後に表示した内容。同じ内容なら書き換えません。 */
 let shownStrip: string[] = [];
-/** チームごとの、音声アナウンスの部品。 */
-let announcers = new Map<TeamNumber, mod.VO>();
 
 function getHudColor(kind: HudPart | "black" | "label"): mod.Vector {
   if (kind === "friendly") return mod.CreateVector(77 / 255, 141 / 255, 1);
@@ -268,11 +266,8 @@ function isOfficialMcomHudShown(): boolean {
   return MCOM_SHOW_OFFICIAL_HUD || !CUSTOM_MCOM;
 }
 
-/**
- * M-COM の出来事を、公式の通知と音声で両チームへ知らせます。
- * index は A・B・C… の並びでの位置（0 = A）、actor は行動したチームです。
- */
-function notifyMcom(mcom: mod.MCOM, index: number, event: McomEvent, actor: TeamNumber): void {
+/** M-COM の出来事を、公式の通知で両チームへ知らせます。actor は行動したチームです。 */
+function notifyMcom(mcom: mod.MCOM, event: McomEvent, actor: TeamNumber): void {
   if (actor === 0) return;
   for (const team of [1, 2] as TeamNumber[]) {
     const friendly = team === actor;
@@ -291,7 +286,6 @@ function notifyMcom(mcom: mod.MCOM, index: number, event: McomEvent, actor: Team
       log("ERROR in notifyMcom: " + error);
       mod.DisplayNotificationMessage(text, mod.GetTeam(team));
     }
-    attempt("announce", () => announceMcom(index, event, friendly, team));
   }
 }
 
@@ -299,31 +293,6 @@ function getMcomEventIcon(event: McomEvent): mod.WorldIconImages {
   if (event === "armed") return mod.WorldIconImages.BombArmed;
   if (event === "defused") return mod.WorldIconImages.Diffuse;
   return mod.WorldIconImages.Explosion;
-}
-
-/** 音声で読み上げる拠点名（A～I）。画面上部の並びと同じ順です。 */
-function getVoiceFlag(index: number): mod.VoiceOverFlags | undefined {
-  const flags = mod.VoiceOverFlags;
-  return [flags.Alpha, flags.Bravo, flags.Charlie, flags.Delta, flags.Echo,
-    flags.Foxtrot, flags.Golf, flags.Hotel, flags.India][index];
-}
-
-function announceMcom(index: number, event: McomEvent, friendly: boolean, team: TeamNumber): void {
-  const flag = getVoiceFlag(index);
-  if (flag === undefined) return;
-  let announcer = announcers.get(team);
-  if (announcer === undefined) {
-    const zero = mod.CreateVector(0, 0, 0);
-    announcer = mod.SpawnObject(mod.RuntimeSpawn_Common.SFX_VOModule_OneShot2D, zero, zero) as mod.VO;
-    announcers.set(team, announcer);
-  }
-  const voices = mod.VoiceOverEvents2D;
-  const voice = {
-    armed: friendly ? voices.MComArmFriendly : voices.MComArmEnemy,
-    defused: friendly ? voices.MComDefuseFriendly : voices.MComDefuseEnemy,
-    destroyed: friendly ? voices.MComDestroyedFriendly : voices.MComDestroyedEnemy
-  }[event];
-  mod.PlayVO(announcer, voice, flag, mod.GetTeam(team));
 }
 
 /** 味方と敵で違う文章を通知します。 */
